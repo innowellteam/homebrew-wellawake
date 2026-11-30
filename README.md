@@ -7,7 +7,7 @@ A tiny macOS menu bar app that keeps your Mac awake with the lid closed when it 
 
 Left-click the icon to toggle. Right-click (or control-click) for the menu.
 
-Automatic mode is on by default. It keeps the Mac awake while it is connected to power and at least one external display, then restores normal sleep when either condition ends. Turn off **Automatically Stay Awake on AC With External Display** in the menu to disable it. The screen saver, screen lock, and display sleep settings are unchanged.
+Automatic mode is on by default. It keeps the Mac awake on AC when at least one external display is connected. It restores normal sleep when either condition ends only if WellAwake enabled the awake setting. A manual awake session can continue after the Mac leaves AC or the display disconnects. Turn off **Automatically Stay Awake on AC With External Display** in the menu to disable automatic mode. The screen saver, screen lock, and display sleep settings are unchanged.
 
 To stay awake for a set time, right-click and choose **Stay Awake For** 15, 30, 45 minutes or 1 hour. When the time is up WellAwake turns sleep back on, and a closed Mac goes to sleep. The menu shows how long is left. Left-click to stop early, or pick another time to restart the clock.
 

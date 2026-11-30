@@ -19,6 +19,9 @@ extension AppDelegate {
             alert.runModal()
             return false
         }
+        if !automatic {
+            automaticAwakeMode.recordManualChange(succeeded: true, eligible: automaticAwakeIsEligible())
+        }
         ownsSleepOverride = awake
         scheduleSessionEnd(minutes: minutes)
         refresh()

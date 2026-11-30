@@ -226,8 +226,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func toggle() {
-        let target = automaticAwakeMode.manualToggle(currentlyAwake: sleepDisabled(), eligible: automaticAwakeIsEligible())
-        _ = setAwake(target, minutes: nil)
+        _ = setAwake(!sleepDisabled(), minutes: nil)
     }
 
     @objc func toggleAutomaticAwake() {

@@ -19,14 +19,15 @@ struct AutomaticAwakeMode {
         return true
     }
 
-    mutating func manualToggle(currentlyAwake: Bool, eligible: Bool) -> Bool {
-        let target = !currentlyAwake
-        if eligible {
-            lastEligible = true
-            manuallyOverridden = true
-            ownsAwake = false
+    mutating func recordManualChange(succeeded: Bool, eligible: Bool) {
+        guard succeeded else { return }
+        if lastEligible != eligible {
+            lastEligible = eligible
+            manuallyOverridden = false
+            attemptedEnable = false
         }
-        return target
+        ownsAwake = false
+        if eligible { manuallyOverridden = true }
     }
 
     mutating func recordAutomaticChange(to awake: Bool, succeeded: Bool) {

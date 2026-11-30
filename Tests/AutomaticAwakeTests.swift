@@ -18,15 +18,34 @@ struct AutomaticAwakeTests {
 
         precondition(mode.reconcile(eligible: true, sleepDisabled: false) == true)
         mode.recordAutomaticChange(to: true, succeeded: true)
-        precondition(mode.manualToggle(currentlyAwake: true, eligible: true) == false)
+        mode.recordManualChange(succeeded: true, eligible: true)
         precondition(mode.reconcile(eligible: true, sleepDisabled: false) == nil)
         precondition(mode.reconcile(eligible: false, sleepDisabled: false) == nil)
         precondition(mode.reconcile(eligible: true, sleepDisabled: false) == true)
 
-        var manual = AutomaticAwakeMode()
-        precondition(manual.manualToggle(currentlyAwake: false, eligible: true))
-        precondition(manual.reconcile(eligible: true, sleepDisabled: true) == nil)
-        precondition(manual.reconcile(eligible: false, sleepDisabled: true) == nil)
+        var failedManual = AutomaticAwakeMode()
+        precondition(failedManual.reconcile(eligible: true, sleepDisabled: false) == true)
+        failedManual.recordAutomaticChange(to: true, succeeded: true)
+        failedManual.recordManualChange(succeeded: false, eligible: true)
+        precondition(failedManual.reconcile(eligible: false, sleepDisabled: true) == false)
+
+        var manualBeforeConditions = AutomaticAwakeMode()
+        manualBeforeConditions.recordManualChange(succeeded: true, eligible: false)
+        precondition(manualBeforeConditions.reconcile(eligible: true, sleepDisabled: true) == nil)
+        precondition(manualBeforeConditions.reconcile(eligible: false, sleepDisabled: true) == nil)
+
+        var manualChangeDuringDisconnect = AutomaticAwakeMode()
+        precondition(manualChangeDuringDisconnect.reconcile(eligible: true, sleepDisabled: false) == true)
+        manualChangeDuringDisconnect.recordAutomaticChange(to: true, succeeded: true)
+        manualChangeDuringDisconnect.recordManualChange(succeeded: true, eligible: false)
+        manualChangeDuringDisconnect.recordManualChange(succeeded: true, eligible: false)
+        precondition(manualChangeDuringDisconnect.reconcile(eligible: false, sleepDisabled: true) == nil)
+
+        var timedManual = AutomaticAwakeMode()
+        precondition(timedManual.reconcile(eligible: true, sleepDisabled: false) == true)
+        timedManual.recordAutomaticChange(to: true, succeeded: true)
+        timedManual.recordManualChange(succeeded: true, eligible: true)
+        precondition(timedManual.reconcile(eligible: false, sleepDisabled: true) == nil)
         print("automatic awake tests passed")
     }
 }
