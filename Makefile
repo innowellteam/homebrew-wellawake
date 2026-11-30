@@ -6,7 +6,7 @@ BOTTLE := bottles/wellawake-$(VERSION).all.bottle.tar.gz
 # to the signature: ad hoc makes every build a new app, so the grant is lost on each update.
 SIGN_IDENTITY ?= -
 
-.PHONY: all install bottle bridge-bottle clean test
+.PHONY: all install bottle bridge-bottle clean test test-automatic-awake test-accessibility-trust
 
 all: $(APP)
 
@@ -75,6 +75,18 @@ test-session-log:
 	build/session-log-test
 
 test: test-low-power
+
+test: test-automatic-awake test-accessibility-trust
+
+test-automatic-awake:
+	mkdir -p build
+	swiftc -o build/automatic-awake-test Sources/AutomaticAwake.swift Tests/AutomaticAwakeTests.swift
+	build/automatic-awake-test
+
+test-accessibility-trust:
+	mkdir -p build
+	swiftc -o build/accessibility-trust-test Sources/AccessibilityTrust.swift Tests/AccessibilityTrustTests.swift
+	build/accessibility-trust-test
 
 .PHONY: test-low-power
 test-low-power:

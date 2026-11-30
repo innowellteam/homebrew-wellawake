@@ -1,11 +1,13 @@
 # WellAwake
 
-A tiny macOS menu bar app that toggles `pmset -a disablesleep`, so your Mac keeps running with the lid closed.
+A tiny macOS menu bar app that keeps your Mac awake with the lid closed when it is on power and connected to an external display, and lets you toggle `pmset -a disablesleep` yourself.
 
 - Moon icon: the Mac sleeps normally.
 - Sun icon: sleep is disabled, closing the lid won't suspend it.
 
 Left-click the icon to toggle. Right-click (or control-click) for the menu.
+
+Automatic mode is on by default. It keeps the Mac awake while it is connected to power and at least one external display, then restores normal sleep when either condition ends. Turn off **Automatically Stay Awake on AC With External Display** in the menu to disable it. The screen saver, screen lock, and display sleep settings are unchanged.
 
 To stay awake for a set time, right-click and choose **Stay Awake For** 15, 30, 45 minutes or 1 hour. When the time is up WellAwake turns sleep back on, and a closed Mac goes to sleep. The menu shows how long is left. Left-click to stop early, or pick another time to restart the clock.
 

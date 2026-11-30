@@ -20,6 +20,7 @@ extension AppDelegate {
 
     // Every 2 seconds, so a closed lid gets its screen before the built-in screen could sleep and lock the Mac.
     func checkLid() {
+        checkAutomaticAwake()
         let closed = lidIsClosed()
         let awake = closed ? sleepDisabled() : keepingAwake
         // The menu's virtual screen counts as an external monitor, so macOS keeps a closed Mac running for
