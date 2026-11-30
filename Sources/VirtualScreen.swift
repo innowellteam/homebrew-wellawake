@@ -7,7 +7,8 @@ import IOKit.pwr_mgt
 //   Chrome or record demos on, out of the way. A replacement for BetterDisplay's virtual screens.
 //   "Watch Virtual Screen" shows it live in a window (WatchWindow.swift).
 // - The lid screen: the built-in screen's size, there while WellAwake keeps a closed Mac awake with no
-//   other monitor on.
+//   other monitor on. With the menu's screen ticked it's there with the lid open too, as an invisible
+//   copy of the built-in screen, so closing the lid leaves the menu's screen alone.
 // With either there and the lid closed, WellAwake switches the built-in screen off, so macOS moves its
 // windows onto WellAwake's screen, where they keep drawing.
 let virtualScreenKey = "VirtualScreen"
@@ -20,6 +21,7 @@ let switchedOffScreenKey = "SwitchedOffScreen"
 struct ScreenRefusals {
     var virtualScreen = false
     var lidScreen = false
+    var mirror = false
     var builtInOff = false
 }
 
@@ -56,6 +58,21 @@ final class VirtualScreens {
             lidScreenRefused = lidScreen == nil
             refused.lidScreen = lidScreenRefused
         }
+        // From the check after the lid screen is made, once it's online, and again each time the lid opens.
+        if plan.mirrorBuiltIn, let screen = lidScreen, displays.contains(where: { $0.id == screen.displayID }),
+           let builtIn = displays.first(where: { $0.builtIn }), CGDisplayMirrorsDisplay(screen.displayID) != builtIn.id {
+            // Back from a closed lid, the lid screen is the main screen and holds the windows: the
+            // built-in screen takes its place, so they stay where they are.
+            let origin = CGDisplayIsMain(screen.displayID) != 0 ? CGDisplayBounds(screen.displayID).origin : nil
+            if !mirror(screen.displayID, of: builtIn.id, movingMasterTo: origin) {
+                // Rather than leave an invisible screen beside the built-in one for windows to wander onto.
+                // Until the plan next drops the lid screen, closing the lid moves the windows onto the
+                // menu's screen instead.
+                lidScreen = nil
+                lidScreenRefused = true
+                refused.mirror = true
+            }
+        }
         // Only once WellAwake's screen is online, so the windows have somewhere to go.
         if plan.builtInOff, !builtInOffRefused, displays.contains(where: { $0.wellAwake }), let builtIn = displays.first(where: { $0.builtIn }) {
             if setDisplayEnabled(builtIn.id, false) {
@@ -90,6 +107,34 @@ private let configureDisplayEnabled: ConfigureDisplayEnabled? = {
           let symbol = dlsym(skyLight, "CGSConfigureDisplayEnabled") else { return nil }
     return unsafeBitCast(symbol, to: ConfigureDisplayEnabled.self)
 }()
+
+// Puts `display` in `master`'s mirror set, optionally moving the set to `origin`.
+func mirror(_ display: CGDirectDisplayID, of master: CGDirectDisplayID, movingMasterTo origin: CGPoint?) -> Bool {
+    var config: CGDisplayConfigRef?
+    guard CGBeginDisplayConfiguration(&config) == .success else { return false }
+    var configured = CGConfigureDisplayMirrorOfDisplay(config, display, master) == .success
+    if configured, let origin {
+        configured = CGConfigureDisplayOrigin(config, master, Int32(origin.x), Int32(origin.y)) == .success
+    }
+    guard configured else {
+        CGCancelDisplayConfiguration(config)
+        return false
+    }
+    return CGCompleteDisplayConfiguration(config, .forSession) == .success
+}
+
+// Makes `display` the main screen, the one at the top left, with `other` on its right. macOS remembers
+// the layout for this set of screens.
+func makeMainScreen(_ display: CGDirectDisplayID, withOnTheRight other: CGDirectDisplayID) -> Bool {
+    var config: CGDisplayConfigRef?
+    guard CGBeginDisplayConfiguration(&config) == .success else { return false }
+    guard CGConfigureDisplayOrigin(config, display, 0, 0) == .success,
+          CGConfigureDisplayOrigin(config, other, Int32(CGDisplayBounds(display).width), 0) == .success else {
+        CGCancelDisplayConfiguration(config)
+        return false
+    }
+    return CGCompleteDisplayConfiguration(config, .permanently) == .success
+}
 
 // Until switched back on or logging out. Quitting doesn't switch it back on by itself, hence
 // `switchBuiltInScreenBackOn`.

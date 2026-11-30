@@ -1,0 +1,9 @@
+#!/bin/sh
+# WellAwake's command line (Sources/Commands.swift). Brew links this into its bin folder, next to the
+# app in the keg. A downloaded copy carries it in WellAwake.app/Contents/Resources, and Install Command
+# Line Tool links it into /usr/local/bin. Either way it runs the app's own binary, so the app's settings
+# and permissions apply.
+[ $# -eq 0 ] && set -- help
+here="$(dirname "$(readlink -f "$0")")"
+[ -x "$here/../MacOS/WellAwake" ] && exec "$here/../MacOS/WellAwake" "$@"
+exec "$here/../WellAwake.app/Contents/MacOS/WellAwake" "$@"

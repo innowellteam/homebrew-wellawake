@@ -27,21 +27,26 @@ struct DisplaySleepTests {
         func plan(_ virtual: Bool, _ awake: Bool, _ closed: Bool, other: Bool = false) -> ScreenPlan {
             screenPlan(virtualScreenTicked: virtual, keepingAwake: awake, lidClosed: closed, otherMonitor: other)
         }
+        func expect(lid: Bool, mirror: Bool = false, off: Bool, hold: Bool, virtual: Bool) -> ScreenPlan {
+            ScreenPlan(virtualScreen: virtual, lidScreen: lid, mirrorBuiltIn: mirror, builtInOff: off, holdDisplayAwake: hold)
+        }
         // Lid closed while kept awake: a stand-in screen, the built-in screen off, held awake.
-        precondition(plan(false, true, true) == ScreenPlan(virtualScreen: false, lidScreen: true, builtInOff: true, holdDisplayAwake: true))
-        // The menu's screen takes the stand-in's place.
-        precondition(plan(true, true, true) == ScreenPlan(virtualScreen: true, lidScreen: false, builtInOff: true, holdDisplayAwake: true))
+        precondition(plan(false, true, true) == expect(lid: true, off: true, hold: true, virtual: false))
+        // With the menu's screen, the stand-in is there with the lid open too, copying the built-in screen,
+        // so closing the lid leaves the menu's screen alone.
+        precondition(plan(true, true, false) == expect(lid: true, mirror: true, off: false, hold: true, virtual: true))
+        precondition(plan(true, true, true) == expect(lid: true, off: true, hold: true, virtual: true))
         // A real monitor on: macOS moves the windows there itself, so no stand-in.
-        precondition(plan(false, true, true, other: true) == ScreenPlan(virtualScreen: false, lidScreen: false, builtInOff: false, holdDisplayAwake: false))
-        precondition(plan(true, true, true, other: true) == ScreenPlan(virtualScreen: true, lidScreen: false, builtInOff: true, holdDisplayAwake: false))
-        // Not kept awake: nothing switched off, and display sleep as normal, lid open or closed.
-        precondition(plan(false, false, true) == ScreenPlan(virtualScreen: false, lidScreen: false, builtInOff: false, holdDisplayAwake: false))
-        precondition(plan(true, false, true) == ScreenPlan(virtualScreen: true, lidScreen: false, builtInOff: false, holdDisplayAwake: false))
-        // Lid open: only the menu's screen, held awake while kept awake.
-        precondition(plan(false, true, false) == ScreenPlan(virtualScreen: false, lidScreen: false, builtInOff: false, holdDisplayAwake: false))
-        precondition(plan(true, true, false) == ScreenPlan(virtualScreen: true, lidScreen: false, builtInOff: false, holdDisplayAwake: true))
+        precondition(plan(false, true, true, other: true) == expect(lid: false, off: false, hold: false, virtual: false))
+        precondition(plan(true, true, true, other: true) == expect(lid: false, off: true, hold: false, virtual: true))
         // A real external display always follows macOS's own display sleep timer, even with the virtual screen enabled.
-        precondition(plan(true, true, false, other: true) == ScreenPlan(virtualScreen: true, lidScreen: false, builtInOff: false, holdDisplayAwake: false))
+        precondition(plan(true, true, false, other: true) == expect(lid: false, off: false, hold: false, virtual: true))
+        // Not kept awake: no stand-in, nothing switched off, and display sleep as normal, lid open or closed.
+        precondition(plan(false, false, true) == expect(lid: false, off: false, hold: false, virtual: false))
+        precondition(plan(true, false, true) == expect(lid: false, off: false, hold: false, virtual: true))
+        precondition(plan(true, false, false) == expect(lid: false, off: false, hold: false, virtual: true))
+        // Lid open without the menu's screen: nothing.
+        precondition(plan(false, true, false) == expect(lid: false, off: false, hold: false, virtual: false))
         print("Display sleep policy passed")
     }
 }

@@ -13,7 +13,8 @@ let sleepWhenCriticalKey = "SleepWhenCritical"
 let automaticAwakeKey = "AutomaticAwake"
 
 // WellAwake keeps itself up to date through brew. Brew installs it at
-// <prefix>/Cellar/wellawake/<version>/WellAwake.app; a local build lives elsewhere and never updates.
+// <prefix>/Cellar/wellawake/<version>/WellAwake.app. A copy downloaded into Applications updates from
+// GitHub instead (DownloadInstall.swift), and a local build lives elsewhere and never updates.
 let brewPrefix: String? = {
     let path = Bundle.main.bundleURL.resolvingSymlinksInPath().path
     return path.range(of: "/Cellar/wellawake/").map { String(path[..<$0.lowerBound]) }
@@ -37,6 +38,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let windowRecovery = WindowRecovery()
     var lastRealMonitorIDs: Set<CGDirectDisplayID>?
     var windowsOnVirtualBeforeRealChange = Set<WindowIdentity>()
+    // Where the Virtual Screen's windows were, and their sizes, at the last check while it wasn't the main screen, and
+    // whether this closing of the lid has had its layout fixed (fixLidClosedLayout).
+    var virtualScreenWindows: [WindowIdentity: CGRect] = [:]
+    var fixedLidLayout = false
     // As of the last refresh, and whether the lid was closed at the last 2-second check.
     var keepingAwake = false
     var lidWasClosed = false
@@ -44,6 +49,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let sleepWhenCriticalItem = NSMenuItem(title: "Let Mac Sleep If Critically Hot", action: #selector(toggleSleepWhenCritical), keyEquivalent: "")
     let sessionLoggingItem = NSMenuItem(title: "Record Session Logs", action: #selector(toggleSessionLogging), keyEquivalent: "")
     let removeRuleItem = NSMenuItem(title: "Remove sudo Rule…", action: #selector(removeRule), keyEquivalent: "")
+    let openAtLoginItem = NSMenuItem(title: "Open at Login", action: #selector(toggleOpenAtLogin), keyEquivalent: "")
+    let commandLineItem = NSMenuItem(title: "Install Command Line Tool…", action: #selector(installCommandLineTool), keyEquivalent: "")
     // Highest heat level we've alerted about since the Mac was last back below "Hot".
     var alertedState = ProcessInfo.ThermalState.nominal
     var checkingForUpdate = false
@@ -59,6 +66,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let sessionLog = SessionLog()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Before touching sleep or the screens.
+        quitIfAnotherCopyIsRunning()
+        moveToApplicationsIfWanted()
+        addLoginItemOnce()
         signal(SIGPIPE, SIG_IGN)
         sessionLog.onError = { error in
             UserDefaults.standard.set(false, forKey: sessionLoggingKey)
@@ -91,6 +102,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         windowRecovery.onNeedsPermission = { [unowned self] in askForAccessibility() }
         sleepWhenCriticalItem.target = self
         removeRuleItem.target = self
+        openAtLoginItem.target = self
+        commandLineItem.target = self
         sessionLoggingItem.target = self
         let showLogsItem = NSMenuItem(title: "Show Session Logs in Finder", action: #selector(showSessionLogs), keyEquivalent: "")
         showLogsItem.target = self
@@ -120,6 +133,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(sessionLoggingItem)
         menu.addItem(showLogsItem)
         menu.addItem(.separator())
+        menu.addItem(openAtLoginItem)
+        menu.addItem(commandLineItem)
         menu.addItem(removeRuleItem)
         menu.addItem(aboutItem)
         menu.addItem(NSMenuItem(title: "Quit WellAwake", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
@@ -186,6 +201,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // At most once a day. A failed check (say, while offline) is retried on the next hourly tick.
     func checkForUpdate() {
+        guard !downloadInstall else { return checkForDownloadUpdate() }
         let lastCheck = UserDefaults.standard.object(forKey: lastUpdateCheckKey) as? Date ?? .distantPast
         guard !ownsSleepOverride, let prefix = brewPrefix, !checkingForUpdate, Date().timeIntervalSince(lastCheck) > 24 * 60 * 60 else { return }
         checkingForUpdate = true
@@ -223,6 +239,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         refresh()
+        updateDownloadItems()
     }
 
     @objc func toggle() {
@@ -371,6 +388,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 }
 
 if CommandLine.arguments.dropFirst() == ["--sleep-recovery-worker"] { exit(runRecoveryWorker(command: recoveryCommandThenSleep)) }
+if let status = runCommand(Array(CommandLine.arguments.dropFirst())) { exit(status) }
 
 MainActor.assumeIsolated {
     let app = NSApplication.shared

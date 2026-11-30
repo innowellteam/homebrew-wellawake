@@ -1,6 +1,12 @@
 import AppKit
 import ApplicationServices
 
+// The window number of an Accessibility window: an unpublished call that window managers use, looked up
+// at run time so a macOS without it falls back to matching frames.
+private typealias AXUIElementGetWindow = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
+private let axUIElementGetWindow: AXUIElementGetWindow? = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_AXUIElementGetWindow")
+    .map { unsafeBitCast($0, to: AXUIElementGetWindow.self) }
+
 struct WindowIdentity: Hashable {
     let processID: pid_t
     let windowNumber: CGWindowID
@@ -24,12 +30,66 @@ final class WindowRecovery {
         moveWindows(excluding: [])
     }
 
-    func bringNewWindowsBack(excluding existing: Set<WindowIdentity>) {
-        moveWindows(excluding: existing)
+    // To `display`, or a real screen if nil.
+    func bringNewWindowsBack(excluding existing: Set<WindowIdentity>, to display: CGDirectDisplayID? = nil) {
+        moveWindows(excluding: existing, to: display)
     }
 
-    private func moveWindows(excluding existing: Set<WindowIdentity>) {
-        guard let virtualBounds = virtualScreenBounds(), let destination = realScreenBounds() else { return }
+    // Where each window on the virtual screen is, measured from the screen's top left, and its size.
+    func windowFramesOnVirtualScreen() -> [WindowIdentity: CGRect] {
+        guard let virtualBounds = virtualScreenBounds() else { return [:] }
+        var frames: [WindowIdentity: CGRect] = [:]
+        for info in windowList() {
+            guard let identity = identity(from: info), let bounds = bounds(from: info), isOnVirtualScreen(bounds, virtualBounds) else { continue }
+            frames[identity] = bounds.offsetBy(dx: -virtualBounds.minX, dy: -virtualBounds.minY)
+        }
+        return frames
+    }
+
+    // Those of `windows` still open but not on the virtual screen.
+    func notOnVirtualScreen(_ windows: Set<WindowIdentity>) -> Set<WindowIdentity> {
+        let open = Set(windowList().compactMap(identity(from:)))
+        return windows.intersection(open).subtracting(windowsOnVirtualScreen())
+    }
+
+    // Puts windows back where they were on the virtual screen, at the size they were, after macOS moved
+    // them off it and shrank them to fit. Asks for nothing, as no one may be there to answer: false
+    // without Accessibility permission.
+    func returnToVirtualScreen(_ frames: [WindowIdentity: CGRect]) -> Bool {
+        guard accessibilityProcessIsTrusted() else { return false }
+        guard !frames.isEmpty, let virtualBounds = virtualScreenBounds() else { return true }
+        let listedWindows = windowList()
+        let processIDs = Set(frames.keys.map(\.processID))
+        for app in NSWorkspace.shared.runningApplications where processIDs.contains(app.processIdentifier) {
+            let application = AXUIElementCreateApplication(app.processIdentifier)
+            var value: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(application, kAXWindowsAttribute as CFString, &value) == .success,
+                  let windows = value as? [AXUIElement] else { continue }
+            for window in windows where isStandardWindow(window) {
+                guard let position = windowPosition(window), let size = windowSize(window),
+                      let identity = windowIdentity(window, position: position, size: size, in: listedWindows),
+                      let frame = frames[identity]?.offsetBy(dx: virtualBounds.minX, dy: virtualBounds.minY) else { continue }
+                // Moved before it's resized, so it fits.
+                var point = frame.origin, newSize = frame.size
+                if point != position, let axPosition = AXValueCreate(.cgPoint, &point) {
+                    let error = AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, axPosition)
+                    if error != .success {
+                        NSLog("WellAwake: couldn't move window at %@ back to the virtual screen (AX error \(error.rawValue))", NSStringFromPoint(position))
+                    }
+                }
+                if newSize != size, let axSize = AXValueCreate(.cgSize, &newSize) {
+                    let error = AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, axSize)
+                    if error != .success {
+                        NSLog("WellAwake: couldn't resize window at %@ on the virtual screen (AX error \(error.rawValue))", NSStringFromPoint(point))
+                    }
+                }
+            }
+        }
+        return true
+    }
+
+    private func moveWindows(excluding existing: Set<WindowIdentity>, to display: CGDirectDisplayID? = nil) {
+        guard let virtualBounds = virtualScreenBounds(), let destination = display.map(CGDisplayBounds) ?? realScreenBounds() else { return }
         guard hasAccessibilityPermission() else { return }
         let listedWindows = windowList()
         for app in NSWorkspace.shared.runningApplications where app.processIdentifier != getpid() {
@@ -76,6 +136,11 @@ final class WindowRecovery {
         var processID: pid_t = 0
         guard AXUIElementGetPid(window, &processID) == .success,
               processID != getpid() else { return nil }
+        // Frames can disagree for a few seconds after the screens change, while macOS moves and resizes windows.
+        var windowNumber: CGWindowID = 0
+        if let axUIElementGetWindow, axUIElementGetWindow(window, &windowNumber) == .success {
+            return WindowIdentity(processID: processID, windowNumber: windowNumber)
+        }
         let frame = CGRect(origin: position, size: size)
         let matches = listedWindows.compactMap { info -> WindowIdentity? in
             guard let identity = identity(from: info), identity.processID == processID,

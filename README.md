@@ -13,11 +13,15 @@ To stay awake for a set time, right-click and choose **Stay Awake For** 15, 30, 
 
 When sleep is disabled and you close the lid with no monitor on, WellAwake adds a stand-in screen the size of the built-in one and switches the built-in screen off, so macOS moves your windows onto the stand-in. They keep running there, so browser automation such as Claude in Chrome keeps working. Open the lid and the built-in screen comes back and the stand-in goes. With a monitor on, WellAwake leaves screens alone so you can keep using clamshell mode. See [Screens with the lid closed](#screens-with-the-lid-closed).
 
-Tick "Virtual Screen" in the menu to add a 1920x1080 screen that exists only in software, to run things such as Claude in Chrome on out of your way, so you don't need BetterDisplay or a dummy plug. Choose "Watch Virtual Screen" to open a window that shows it live, so you can see what an agent is doing there.
+Tick "Virtual Screen" in the menu to add a 1920x1080 screen that exists only in software, to run things such as Claude in Chrome on out of your way or record demos on, so you don't need BetterDisplay or a dummy plug. Closing and opening the lid leaves it and its windows alone. Choose "Watch Virtual Screen" to open a window that shows it live, so you can see what an agent is doing there. Scripts and agents can turn it on and off and record it with the `wellawake` command (see [Screens with the lid closed](#screens-with-the-lid-closed)).
 
 While it's keeping your Mac awake, it also watches the Mac's heat and battery and alerts your phone if it runs hot or low (see [Phone alerts](#phone-alerts)).
 
 ## Install
+
+Download `WellAwake-X.Y.Z.dmg` from the [latest release](https://github.com/innowellteam/homebrew-wellawake/releases/latest), open it, drag WellAwake into Applications and open it from there. Opened straight from the disk image or Downloads, it offers to move itself into Applications. It adds itself to Login Items, so it starts at every login (Open at Login in the menu switches that off), and it keeps itself up to date: once a day it checks the latest release, and if there's a newer version signed by Innowell it swaps it in and restarts. Like brew's updates, this waits while WellAwake is keeping the Mac awake. For the `wellawake` command, choose Install Command Line Tool… in the menu.
+
+Or with Homebrew:
 
 ```sh
 brew install innowellteam/wellawake/wellawake
@@ -27,6 +31,8 @@ brew services start wellawake   # start now and at every login
 Brew installs a prebuilt app that runs on Apple Silicon and Intel, so there's nothing to compile.
 
 WellAwake keeps itself up to date. Once a day it runs `brew update` and `brew upgrade wellawake`, then restarts into the new version. Update checks and automatic restarts wait while WellAwake is keeping the Mac awake, so they do not interrupt a closed-lid session. To update right away instead: `brew update && brew upgrade wellawake && brew services restart wellawake`.
+
+Use one or the other. If both start, the second says where the first is running and quits.
 
 ## Coming from LidAwake
 
@@ -120,10 +126,12 @@ To try whatever is on `main` through brew: `brew update && brew reinstall --HEAD
 ## Release a new version
 
 1. Bump `CFBundleShortVersionString` and `CFBundleVersion` in `Resources/Info.plist`, commit, then `git tag vX.Y.Z`.
-2. `make clean bottle` builds the app and replaces the WellAwake bottle in `bottles/` with the new one, printing its sha256. Add `SIGN_IDENTITY="<identity>"` to sign with a code signing certificate from the keychain instead of ad hoc. macOS keeps a Screen Recording grant across updates only when every release is signed with the same identity; with ad hoc signing, users switch WellAwake off and on again under Screen Recording after each update.
-3. In `Formula/wellawake.rb`, set `tag:` to `vX.Y.Z`, `revision:` to the output of `git rev-parse vX.Y.Z^{}`, and the bottle `sha256` to the one `make` printed.
-4. Commit the formula and `bottles/`, then `git push origin main vX.Y.Z`.
-5. `brew update && brew upgrade wellawake && brew services restart wellawake`
+2. `make release` builds the app signed with Innowell's Developer ID, has Apple notarise it, and makes `dist/WellAwake-X.Y.Z.dmg` for people to download and `dist/WellAwake-X.Y.Z.zip` for the updater. It takes a few minutes. It needs the Developer ID Application certificate with its private key in your keychain, and notarytool credentials saved under `wellawake-notary`: make an app-specific password at [account.apple.com](https://account.apple.com), then run `xcrun notarytool store-credentials wellawake-notary --apple-id <your Apple ID> --team-id 3FPL3J4L9H`.
+3. `make bottle` replaces the WellAwake bottle in `bottles/` with one made from that same signed app, printing its sha256. Without the certificate, skip step 2 and run `make clean bottle`, which signs ad hoc (or add `SIGN_IDENTITY="<identity>"`). macOS keeps Screen Recording and Accessibility grants across updates only when every release is signed with the same identity; with ad hoc signing, users switch WellAwake off and on again under both after each update.
+4. In `Formula/wellawake.rb`, set `tag:` to `vX.Y.Z`, `revision:` to the output of `git rev-parse vX.Y.Z^{}`, and the bottle `sha256` to the one `make` printed.
+5. Commit the formula and `bottles/`, then `git push origin main vX.Y.Z`.
+6. `make publish` puts the disk image and zip on a GitHub release for the tag. Downloaded copies update to it within a day.
+7. `brew update && brew upgrade wellawake && brew services restart wellawake`
 
 Brew reads the bottle from its own clone of this repo, the same way it reads the source, so neither needs a GitHub token.
 
@@ -133,16 +141,21 @@ WellAwake makes two kinds of screen that exist only in software. macOS treats th
 
 Virtual Screen, ticked in the menu: a 1920x1080 screen called WellAwake. It's there while WellAwake is running with the option ticked, and it's off by default.
 
-- Put a browser for Claude in Chrome, or anything else, on it, out of your way. Closing the lid doesn't affect it.
+- Put a browser for Claude in Chrome, or anything else, on it, out of your way. Closing or opening the lid leaves it and its windows where they are.
 - Recording demos: it's a fixed 1080p screen to put a browser window on. Move windows to it with the mouse, or set where it sits in System Settings > Displays (macOS remembers).
-- From a script: `defaults write org.innowell.wellawake VirtualScreen -bool true` (or `false`). WellAwake picks it up within 2 seconds.
+- From a script or an agent, with the menu bar app running:
+  - `wellawake screen on` adds it and prints where it is, and `wellawake screen off` removes it. Both wait until it's done, and fail with a message if the app isn't running or macOS refuses.
+  - `wellawake screen where` prints its bounds as `left, top, right, bottom`, the numbers AppleScript's `set bounds of window` takes, for example to move a Chrome window onto it.
+  - `wellawake record demo.mp4 [SECONDS]` records it to an MP4 at 30 frames a second, until Ctrl-C, `kill -INT` or the given number of seconds. It follows the screen itself rather than a screen number, so it carries on when the lid closes or opens or a monitor comes or goes. While macOS rearranges the screens, and while it has other windows on the Virtual Screen, it holds the last frame, so they never get into the video. It needs Screen Recording permission for the app it runs from, such as your terminal.
 - Watching it: "Watch Virtual Screen" opens a window on one of your real screens that shows the virtual screen live, pointer included. It's view only: clicks and keys in it don't reach the virtual screen. It needs Screen Recording permission (System Settings > Privacy & Security > Screen & System Audio Recording), and WellAwake asks the first time. While the window is open, macOS shows its recording indicator in the menu bar. macOS asks again from time to time, and after an update if the release isn't signed with a stable identity. The item is greyed out while the virtual screen is off, and the window closes when the screen goes.
 
-The stand-in for a closed lid: a screen the size of the built-in one, called "WellAwake (lid closed)". WellAwake adds it while it's keeping the Mac awake with the lid closed and no monitor on, unless Virtual Screen is ticked, which does the same job.
+The stand-in for a closed lid: a screen the size of the built-in one, called "WellAwake (lid closed)". WellAwake adds it while it's keeping the Mac awake with the lid closed and no monitor on. With Virtual Screen ticked it's there with the lid open too, as an invisible copy (mirror) of the built-in screen, so when the lid closes your windows and the menu bar go to it rather than onto the Virtual Screen.
+
+The first time the lid closes with the Virtual Screen and either the stand-in or a monitor, macOS can make the Virtual Screen the main screen and move every window and the menu bar onto it. WellAwake puts the monitor, or else the stand-in, back in charge, which macOS remembers for next time, then moves the Virtual Screen's own windows back onto it at the size they were and the rest off it. Moving windows needs Accessibility permission (System Settings > Privacy & Security > Accessibility). Without it, WellAwake alerts your phone and the windows stay where macOS put them until you move them. "Bring Windows Back", and moving windows off the Virtual Screen when a monitor comes or goes, need it too.
 
 With either screen there and the lid closed, WellAwake switches the built-in screen off, and macOS moves its windows onto WellAwake's screen. Without that, the built-in display would sleep, the Mac would lock, and Chrome would stop drawing pages nobody can see. When WellAwake uses its own virtual screen with no real external display connected, it holds off idle display sleep so windows can keep drawing. A real external display follows macOS's normal display sleep timer and screen saver/lock settings, even when WellAwake's Virtual Screen option is on. After the display sleeps, mouse or keyboard input wakes it; if the session is locked, the lock screen appears. When the lid opens, WellAwake switches the built-in screen back on. It also does that when it quits, crashes or restarts.
 
-Both use unpublished parts of macOS: CGVirtualDisplay for the screens (as BetterDisplay and DeskPad do) and SkyLight's switch for turning a screen off (as Displays settings does). A macOS update could change them. If macOS refuses the Virtual Screen, WellAwake says so and unticks it. If it refuses the stand-in, WellAwake alerts your phone and puts the built-in display to sleep instead, which locks the Mac. If it refuses to switch the built-in screen off, WellAwake alerts your phone, and the windows keep running on the built-in screen behind the closed lid.
+Both use unpublished parts of macOS: CGVirtualDisplay for the screens (as BetterDisplay and DeskPad do) and SkyLight's switch for turning a screen off (as Displays settings does). A macOS update could change them. If macOS refuses the Virtual Screen, WellAwake says so and unticks it. If it refuses the stand-in, WellAwake alerts your phone and puts the built-in display to sleep instead, which locks the Mac. If it refuses to make the stand-in a copy of the built-in screen, WellAwake alerts your phone, and closing the lid moves your windows onto the Virtual Screen. If it refuses to switch the built-in screen off, WellAwake alerts your phone, and the windows keep running on the built-in screen behind the closed lid.
 
 ## Low Power Mode with the lid closed
 

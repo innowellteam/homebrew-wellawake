@@ -26,7 +26,7 @@ func sleepDisabled() -> Bool {
 }
 
 @discardableResult
-func runAsAdmin(_ command: String, prompt: String) -> Bool {
+func runAsAdmin(_ command: String, prompt: String, failure: String = "WellAwake couldn't change the sleep setting") -> Bool {
     func quoted(_ s: String) -> String {
         "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
     }
@@ -37,7 +37,7 @@ func runAsAdmin(_ command: String, prompt: String) -> Bool {
     guard error[NSAppleScript.errorNumber] as? Int != -128 else { return false } // -128: user cancelled
     NSApp.activate(ignoringOtherApps: true)
     let alert = NSAlert()
-    alert.messageText = "WellAwake couldn't change the sleep setting"
+    alert.messageText = failure
     alert.informativeText = error[NSAppleScript.errorMessage] as? String ?? "\(error)"
     alert.runModal()
     return false

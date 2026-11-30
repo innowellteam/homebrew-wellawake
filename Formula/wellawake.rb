@@ -43,5 +43,6 @@ class Wellawake < Formula
 
   test do
     assert_predicate prefix/"WellAwake.app/Contents/MacOS/WellAwake", :executable?
+    assert_match "wellawake screen on", shell_output("#{bin}/wellawake help")
   end
 end

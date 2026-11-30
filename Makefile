@@ -5,13 +5,21 @@ BOTTLE := bottles/wellawake-$(VERSION).all.bottle.tar.gz
 # Ad hoc unless a release passes a real identity. macOS ties privacy grants such as Screen Recording
 # to the signature: ad hoc makes every build a new app, so the grant is lost on each update.
 SIGN_IDENTITY ?= -
+# A real identity also gets the hardened runtime and a secure timestamp, which Apple's notarisation needs.
+SIGN_FLAGS := $(if $(filter -,$(SIGN_IDENTITY)),,--options runtime --timestamp)
+# The download version (`make release`): Innowell's certificate and the notarytool credentials saved
+# under this name (README, Release a new version).
+DEVELOPER_ID ?= Developer ID Application: Innowell Pty Ltd (3FPL3J4L9H)
+NOTARY_PROFILE ?= wellawake-notary
+DMG := dist/WellAwake-$(VERSION).dmg
+ZIP := dist/WellAwake-$(VERSION).zip
 
-.PHONY: all install bottle bridge-bottle clean test test-automatic-awake test-accessibility-trust
+.PHONY: all install bottle bridge-bottle clean test release publish test-automatic-awake test-accessibility-trust
 
 all: $(APP)
 
 # Universal, so one build runs on Apple Silicon and Intel Macs.
-$(APP): $(wildcard Sources/*.swift) Sources/CGVirtualDisplay.h Resources/Info.plist $(wildcard Resources/*.png)
+$(APP): $(wildcard Sources/*.swift) Sources/CGVirtualDisplay.h Resources/Info.plist $(wildcard Resources/*.png) Resources/AppIcon.icns bin/wellawake
 	rm -rf $@ build/arch
 	mkdir -p $@/Contents/MacOS $@/Contents/Resources build/arch
 	swiftc -O -target arm64-apple-macos13.0 -import-objc-header Sources/CGVirtualDisplay.h -o build/arch/arm64 Sources/*.swift
@@ -19,18 +27,23 @@ $(APP): $(wildcard Sources/*.swift) Sources/CGVirtualDisplay.h Resources/Info.pl
 	lipo -create -output $@/Contents/MacOS/WellAwake build/arch/arm64 build/arch/x86_64
 	cp Resources/Info.plist $@/Contents/
 	cp Resources/*.png $@/Contents/Resources/
-	codesign --force --sign "$(SIGN_IDENTITY)" $@
+	# Innowell's app icon, from the mobile app (inwl-care-mobile-app src/assets/images/icon.png), set in the
+	# macOS rounded square: 824 points on a 1024 canvas.
+	cp Resources/AppIcon.icns $@/Contents/Resources/
+	install -m 755 bin/wellawake $@/Contents/Resources/wellawake
+	codesign --force --sign "$(SIGN_IDENTITY)" $(SIGN_FLAGS) $@
 
 install: $(APP)
-	mkdir -p $(PREFIX)
+	mkdir -p $(PREFIX)/bin
 	cp -R $(APP) $(PREFIX)/
+	install -m 755 bin/wellawake $(PREFIX)/bin/wellawake
 
 # The prebuilt keg brew pours, so installing doesn't need the Xcode Command Line Tools.
 # Replaces any older WellAwake bottle: brew only ever needs the one the formula names.
 bottle: $(APP)
 	rm -rf build/bottle bottles/wellawake-*.bottle.tar.gz
-	mkdir -p build/bottle/wellawake/$(VERSION) bottles
-	cp -R $(APP) build/bottle/wellawake/$(VERSION)/
+	mkdir -p bottles
+	$(MAKE) install PREFIX=build/bottle/wellawake/$(VERSION)
 	COPYFILE_DISABLE=1 tar --no-mac-metadata -C build/bottle -czf $(BOTTLE) wellawake
 	shasum -a 256 $(BOTTLE)
 
@@ -44,6 +57,37 @@ bridge-bottle:
 	cp -R Bridge/LidAwake.app build/bridge/lidawake/$(BRIDGE_VERSION)/
 	COPYFILE_DISABLE=1 tar --no-mac-metadata -C build/bridge -czf $(BRIDGE_BOTTLE) lidawake
 	shasum -a 256 $(BRIDGE_BOTTLE)
+
+# The download version for the repo's GitHub releases: a disk image for people and a zip for the updater
+# (DownloadInstall.swift), both signed with Innowell's Developer ID and notarised by Apple, which takes a
+# few minutes each. Leaves build/WellAwake.app signed and stapled, so `make bottle` can follow.
+release:
+	rm -rf build dist
+	$(MAKE) $(APP) SIGN_IDENTITY="$(DEVELOPER_ID)"
+	mkdir -p dist
+	ditto -c -k --keepParent $(APP) build/notarise.zip
+	xcrun notarytool submit build/notarise.zip --keychain-profile $(NOTARY_PROFILE) --wait | tee build/notarise.log
+	grep -q "status: Accepted" build/notarise.log
+	xcrun stapler staple $(APP)
+	ditto -c -k --keepParent $(APP) $(ZIP)
+	mkdir -p build/dmg
+	ditto $(APP) build/dmg/WellAwake.app
+	ln -s /Applications build/dmg/Applications
+	hdiutil create -quiet -volname WellAwake -srcfolder build/dmg -format UDZO -ov $(DMG)
+	codesign --sign "$(DEVELOPER_ID)" --timestamp $(DMG)
+	xcrun notarytool submit $(DMG) --keychain-profile $(NOTARY_PROFILE) --wait | tee build/notarise.log
+	grep -q "status: Accepted" build/notarise.log
+	xcrun stapler staple $(DMG)
+	spctl --assess --type execute $(APP)
+	spctl --assess --type open --context context:primary-signature $(DMG)
+	@echo "Built $(DMG) and $(ZIP)"
+
+# Puts them on a GitHub release for the version's tag, which must already be pushed. Downloaded copies
+# update to it within a day.
+publish:
+	test -f $(DMG) && test -f $(ZIP)
+	gh release create v$(VERSION) $(DMG) $(ZIP) --repo innowellteam/homebrew-wellawake --verify-tag \
+		--title "WellAwake $(VERSION)" --notes "To install, download WellAwake-$(VERSION).dmg, open it and drag WellAwake into Applications. Copies already installed this way update themselves."
 
 test:
 	mkdir -p build
@@ -76,7 +120,13 @@ test-session-log:
 
 test: test-low-power
 
-test: test-automatic-awake test-accessibility-trust
+test: test-automatic-awake test-accessibility-trust test-release
+
+.PHONY: test-release
+test-release:
+	mkdir -p build
+	swiftc -o build/release-test Sources/Release.swift Tests/ReleaseTests.swift
+	build/release-test
 
 test-automatic-awake:
 	mkdir -p build
