@@ -28,8 +28,8 @@ struct ScreenPlan: Equatable {
     // the built-in screen off. macOS then moves its windows onto WellAwake's screen, where they keep
     // drawing. macOS does this by itself only for a monitor that was already there when the lid closed.
     var builtInOff: Bool
-    // While keeping the Mac awake with a virtual screen: idle display sleep would lock the Mac, and
-    // windows stop drawing behind the lock screen.
+    // While keeping the Mac awake with a virtual screen and no real external display: idle display
+    // sleep would lock the Mac, and windows stop drawing behind the lock screen.
     var holdDisplayAwake: Bool
 }
 
@@ -37,7 +37,7 @@ func screenPlan(virtualScreenTicked: Bool, keepingAwake: Bool, lidClosed: Bool, 
     let lidScreen = keepingAwake && lidClosed && !virtualScreenTicked && !otherMonitor
     return ScreenPlan(virtualScreen: virtualScreenTicked, lidScreen: lidScreen,
                       builtInOff: keepingAwake && lidClosed && (virtualScreenTicked || lidScreen),
-                      holdDisplayAwake: keepingAwake && (virtualScreenTicked || lidScreen))
+                      holdDisplayAwake: keepingAwake && (virtualScreenTicked || lidScreen) && !otherMonitor)
 }
 
 // The fallback for when no virtual screen could be made: with the lid closed and only the built-in
