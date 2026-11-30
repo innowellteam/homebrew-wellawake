@@ -1,8 +1,6 @@
 import AppKit
 import ApplicationServices
 
-private let accessibilityPromptedKey = "AccessibilityPermissionPrompted"
-
 struct WindowIdentity: Hashable {
     let processID: pid_t
     let windowNumber: CGWindowID
@@ -59,13 +57,7 @@ final class WindowRecovery {
     }
 
     private func hasAccessibilityPermission() -> Bool {
-        guard !AXIsProcessTrusted() else { return true }
-        var options: [String: Any] = [:]
-        if !UserDefaults.standard.bool(forKey: accessibilityPromptedKey) {
-            options[kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String] = true
-            UserDefaults.standard.set(true, forKey: accessibilityPromptedKey)
-        }
-        _ = AXIsProcessTrustedWithOptions(options as CFDictionary)
+        guard !accessibilityProcessIsTrusted() else { return true }
         if !showedPermissionInstructions {
             showedPermissionInstructions = true
             onNeedsPermission()

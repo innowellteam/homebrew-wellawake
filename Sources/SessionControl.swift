@@ -5,22 +5,27 @@ extension AppDelegate {
         setAwake(true, minutes: sender.tag)
     }
 
-    func setAwake(_ awake: Bool, minutes: Int?) {
-        guard ensureSleepPermission() else { return }
+    @discardableResult
+    func setAwake(_ awake: Bool, minutes: Int?, automatic: Bool = false) -> Bool {
+        guard ensureSleepPermission() else { return false }
         if recovery == nil { startRecovery() }
-        if !awake { logSessionEvent("manual_sleep_requested") }
+        if !awake { logSessionEvent(automatic ? "automatic_sleep_requested" : "manual_sleep_requested") }
         guard let recovery, recovery.set(awake) else {
-            if !awake { logSessionEvent("manual_sleep_failed") }
+            if !awake { logSessionEvent(automatic ? "automatic_sleep_failed" : "manual_sleep_failed") }
             NSApp.activate(ignoringOtherApps: true)
             let alert = NSAlert()
             alert.messageText = "WellAwake couldn't change the sleep setting"
             alert.informativeText = "Sleep recovery is unavailable. Quit WellAwake and try again."
             alert.runModal()
-            return
+            return false
+        }
+        if !automatic {
+            automaticAwakeMode.recordManualChange(succeeded: true, eligible: automaticAwakeIsEligible())
         }
         ownsSleepOverride = awake
         scheduleSessionEnd(minutes: minutes)
         refresh()
+        return true
     }
 
     func scheduleSessionEnd(minutes: Int?) {

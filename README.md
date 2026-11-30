@@ -1,11 +1,13 @@
 # WellAwake
 
-A tiny macOS menu bar app that toggles `pmset -a disablesleep`, so your Mac keeps running with the lid closed.
+A tiny macOS menu bar app that keeps your Mac awake with the lid closed when it is on power and connected to an external display, and lets you toggle `pmset -a disablesleep` yourself.
 
 - Moon icon: the Mac sleeps normally.
 - Sun icon: sleep is disabled, closing the lid won't suspend it.
 
 Left-click the icon to toggle. Right-click (or control-click) for the menu.
+
+Automatic mode is on by default. It keeps the Mac awake on AC when at least one external display is connected. It restores normal sleep when either condition ends only if WellAwake enabled the awake setting. A manual awake session can continue after the Mac leaves AC or the display disconnects. Turn off **Automatically Stay Awake on AC With External Display** in the menu to disable automatic mode. The screen saver, screen lock, and display sleep settings are unchanged.
 
 To stay awake for a set time, right-click and choose **Stay Awake For** 15, 30, 45 minutes or 1 hour. When the time is up WellAwake turns sleep back on, and a closed Mac goes to sleep. The menu shows how long is left. Left-click to stop early, or pick another time to restart the clock.
 
@@ -138,7 +140,7 @@ Virtual Screen, ticked in the menu: a 1920x1080 screen called WellAwake. It's th
 
 The stand-in for a closed lid: a screen the size of the built-in one, called "WellAwake (lid closed)". WellAwake adds it while it's keeping the Mac awake with the lid closed and no monitor on, unless Virtual Screen is ticked, which does the same job.
 
-With either screen there and the lid closed, WellAwake switches the built-in screen off, and macOS moves its windows onto WellAwake's screen. Without that, the built-in display would sleep, the Mac would lock, and Chrome would stop drawing pages nobody can see. While keeping the Mac awake on one of its screens, WellAwake also holds off idle display sleep, which would lock the Mac. So the Mac stays unlocked while the lid is closed. When the lid opens, WellAwake switches the built-in screen back on. It also does that when it quits, crashes or restarts.
+With either screen there and the lid closed, WellAwake switches the built-in screen off, and macOS moves its windows onto WellAwake's screen. Without that, the built-in display would sleep, the Mac would lock, and Chrome would stop drawing pages nobody can see. When WellAwake uses its own virtual screen with no real external display connected, it holds off idle display sleep so windows can keep drawing. A real external display follows macOS's normal display sleep timer and screen saver/lock settings, even when WellAwake's Virtual Screen option is on. After the display sleeps, mouse or keyboard input wakes it; if the session is locked, the lock screen appears. When the lid opens, WellAwake switches the built-in screen back on. It also does that when it quits, crashes or restarts.
 
 Both use unpublished parts of macOS: CGVirtualDisplay for the screens (as BetterDisplay and DeskPad do) and SkyLight's switch for turning a screen off (as Displays settings does). A macOS update could change them. If macOS refuses the Virtual Screen, WellAwake says so and unticks it. If it refuses the stand-in, WellAwake alerts your phone and puts the built-in display to sleep instead, which locks the Mac. If it refuses to switch the built-in screen off, WellAwake alerts your phone, and the windows keep running on the built-in screen behind the closed lid.
 

@@ -33,13 +33,15 @@ struct DisplaySleepTests {
         precondition(plan(true, true, true) == ScreenPlan(virtualScreen: true, lidScreen: false, builtInOff: true, holdDisplayAwake: true))
         // A real monitor on: macOS moves the windows there itself, so no stand-in.
         precondition(plan(false, true, true, other: true) == ScreenPlan(virtualScreen: false, lidScreen: false, builtInOff: false, holdDisplayAwake: false))
-        precondition(plan(true, true, true, other: true) == ScreenPlan(virtualScreen: true, lidScreen: false, builtInOff: true, holdDisplayAwake: true))
+        precondition(plan(true, true, true, other: true) == ScreenPlan(virtualScreen: true, lidScreen: false, builtInOff: true, holdDisplayAwake: false))
         // Not kept awake: nothing switched off, and display sleep as normal, lid open or closed.
         precondition(plan(false, false, true) == ScreenPlan(virtualScreen: false, lidScreen: false, builtInOff: false, holdDisplayAwake: false))
         precondition(plan(true, false, true) == ScreenPlan(virtualScreen: true, lidScreen: false, builtInOff: false, holdDisplayAwake: false))
         // Lid open: only the menu's screen, held awake while kept awake.
         precondition(plan(false, true, false) == ScreenPlan(virtualScreen: false, lidScreen: false, builtInOff: false, holdDisplayAwake: false))
         precondition(plan(true, true, false) == ScreenPlan(virtualScreen: true, lidScreen: false, builtInOff: false, holdDisplayAwake: true))
+        // A real external display always follows macOS's own display sleep timer, even with the virtual screen enabled.
+        precondition(plan(true, true, false, other: true) == ScreenPlan(virtualScreen: true, lidScreen: false, builtInOff: false, holdDisplayAwake: false))
         print("Display sleep policy passed")
     }
 }

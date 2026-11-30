@@ -10,6 +10,7 @@ let sudoersPath = "/etc/sudoers.d/wellawake"
 // your own server with `defaults write org.innowell.wellawake NtfyURL <url>`.
 let ntfyURLKey = "NtfyURL"
 let sleepWhenCriticalKey = "SleepWhenCritical"
+let automaticAwakeKey = "AutomaticAwake"
 
 // WellAwake keeps itself up to date through brew. Brew installs it at
 // <prefix>/Cellar/wellawake/<version>/WellAwake.app; a local build lives elsewhere and never updates.
@@ -24,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     let menu = NSMenu()
     let toggleItem = NSMenuItem(title: "Stay Awake With Lid Closed", action: #selector(toggle), keyEquivalent: "")
+    let automaticAwakeItem = NSMenuItem(title: "Automatically Stay Awake on AC With External Display", action: #selector(toggleAutomaticAwake), keyEquivalent: "")
     let timedItem = NSMenuItem(title: "Stay Awake For", action: nil, keyEquivalent: "")
     let timeLeftItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     let lowPowerItem = NSMenuItem(title: "Low Power Mode When Lid Closes", action: #selector(toggleLowPower), keyEquivalent: "")
@@ -47,6 +49,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var checkingForUpdate = false
     var recovery: SleepRecovery?
     var ownsSleepOverride = false
+    var automaticAwakeMode = AutomaticAwakeMode()
+    var nextAutomaticRestoreAttempt = Date.distantPast
     // The chosen length of a timed session and when it ends. Nil while sleeping normally or
     // staying awake with no time limit.
     var sessionLength: Int?
@@ -68,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         adoptLidAwakeSettings()
+        UserDefaults.standard.register(defaults: [automaticAwakeKey: true])
         // In case WellAwake stopped with the lid closed and the built-in screen switched off.
         switchBuiltInScreenBackOn()
         startRecovery()
@@ -78,6 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         toggleItem.target = self
+        automaticAwakeItem.target = self
         lowPowerItem.target = self
         virtualScreenItem.target = self
         watchScreenItem.target = self
@@ -100,6 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             timedItem.submenu!.addItem(item)
         }
         menu.addItem(toggleItem)
+        menu.addItem(automaticAwakeItem)
         menu.addItem(timedItem)
         menu.addItem(timeLeftItem)
         menu.addItem(lowPowerItem)
@@ -219,30 +226,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func toggle() {
-        setAwake(!sleepDisabled(), minutes: nil)
+        _ = setAwake(!sleepDisabled(), minutes: nil)
+    }
+
+    @objc func toggleAutomaticAwake() {
+        UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: automaticAwakeKey), forKey: automaticAwakeKey)
+        checkAutomaticAwake()
+        refresh()
+    }
+
+    func automaticAwakeIsEligible() -> Bool {
+        let displays = onlineDisplayStates() ?? []
+        let hasExternalDisplay = displays.contains { !$0.builtIn && !$0.wellAwake }
+        let enabled = UserDefaults.standard.bool(forKey: automaticAwakeKey)
+        return shouldStayAwakeAutomatically(enabled: enabled,
+                                            onACPower: enabled && batteryReadings().source == "AC Power",
+                                            hasExternalDisplay: hasExternalDisplay)
+    }
+
+    func checkAutomaticAwake() {
+        let eligible = automaticAwakeIsEligible()
+        guard let target = automaticAwakeMode.reconcile(eligible: eligible, sleepDisabled: sleepDisabled()) else { return }
+        if !target, Date() < nextAutomaticRestoreAttempt { return }
+        let succeeded = setAwake(target, minutes: nil, automatic: true)
+        automaticAwakeMode.recordAutomaticChange(to: target, succeeded: succeeded)
+        if !target { nextAutomaticRestoreAttempt = succeeded ? .distantPast : Date().addingTimeInterval(60) }
     }
 
     @objc func toggleSleepWhenCritical() {
         UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: sleepWhenCriticalKey), forKey: sleepWhenCriticalKey)
         refresh()
-    }
-
-    @objc func toggleSessionLogging() {
-        let wasEnabled = UserDefaults.standard.bool(forKey: sessionLoggingKey)
-        if wasEnabled { logSessionEvent("logging_disabled") }
-        UserDefaults.standard.set(!wasEnabled, forKey: sessionLoggingKey)
-        refresh()
-    }
-
-    @objc func showSessionLogs() {
-        do {
-            try SessionLog.prepareDirectory(SessionLog.directory)
-            NSWorkspace.shared.open(SessionLog.directory)
-        } catch {
-            NSApp.activate(ignoringOtherApps: true)
-            let alert = NSAlert(error: error)
-            alert.runModal()
-        }
     }
 
     // Alerts only go out while sleep is disabled: that's when the Mac might be shut in a bag.
@@ -318,14 +331,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.orderFrontStandardAboutPanel(options: [.credits: aboutCredits()])
     }
 
-    func logSessionEvent(_ event: String, awake: Bool? = nil) {
-        sessionLog.update(enabled: UserDefaults.standard.bool(forKey: sessionLoggingKey),
-                          awake: awake ?? sleepDisabled(), lidClosed: lidIsClosed(),
-                          thermalPressure: ProcessInfo.processInfo.thermalState.label,
-                          lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled,
-                          event: event, readings: batteryReadings)
-    }
-
     func refresh() {
         let awake = sleepDisabled()
         // Sleep came back some other way (the heat fallback, or pmset in a terminal), so the
@@ -356,6 +361,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         sessionLoggingItem.state = logging ? .on : .off
         logSessionEvent("sample", awake: awake)
         toggleItem.state = awake ? .on : .off
+        automaticAwakeItem.state = UserDefaults.standard.bool(forKey: automaticAwakeKey) ? .on : .off
         lowPowerItem.state = UserDefaults.standard.bool(forKey: lowPowerWhenLidClosedKey) ? .on : .off
         virtualScreenItem.state = UserDefaults.standard.bool(forKey: virtualScreenKey) ? .on : .off
         heatItem.title = "Heat: \(ProcessInfo.processInfo.thermalState.label)"
