@@ -48,6 +48,7 @@ extension AppDelegate {
         let plan = screenPlan(virtualScreenTicked: UserDefaults.standard.bool(forKey: virtualScreenKey), keepingAwake: awake, lidClosed: lidClosed,
                               otherMonitor: displays.contains { !$0.builtIn && !$0.wellAwake })
         let refused = virtualScreens.apply(plan, displays: displays, lidScreenSize: builtInScreenSize)
+        cursorGuard?.check()
         if lidClosed { fixLidClosedLayout() } else { fixedLidLayout = false }
         if refused.virtualScreen {
             // Untick it rather than ask again on every check. `toggleVirtualScreen` says why.

@@ -122,6 +122,14 @@ test: test-low-power
 
 test: test-automatic-awake test-accessibility-trust test-release
 
+test: test-cursor-recovery
+
+.PHONY: test-cursor-recovery
+test-cursor-recovery:
+	mkdir -p build
+	swiftc -o build/cursor-recovery-test Sources/CursorRecoveryDecision.swift Tests/CursorRecoveryTests.swift
+	build/cursor-recovery-test
+
 .PHONY: test-release
 test-release:
 	mkdir -p build
