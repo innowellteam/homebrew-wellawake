@@ -14,7 +14,7 @@ NOTARY_PROFILE ?= wellawake-notary
 DMG := dist/WellAwake-$(VERSION).dmg
 ZIP := dist/WellAwake-$(VERSION).zip
 
-.PHONY: all install bottle bridge-bottle clean test release publish test-automatic-awake test-accessibility-trust
+.PHONY: all install bottle bridge-bottle clean test release publish icon test-automatic-awake test-accessibility-trust
 
 all: $(APP)
 
@@ -27,11 +27,22 @@ $(APP): $(wildcard Sources/*.swift) Sources/CGVirtualDisplay.h Resources/Info.pl
 	lipo -create -output $@/Contents/MacOS/WellAwake build/arch/arm64 build/arch/x86_64
 	cp Resources/Info.plist $@/Contents/
 	cp Resources/*.png $@/Contents/Resources/
-	# Innowell's app icon, from the mobile app (inwl-care-mobile-app src/assets/images/icon.png), set in the
-	# macOS rounded square: 824 points on a 1024 canvas.
 	cp Resources/AppIcon.icns $@/Contents/Resources/
 	install -m 755 bin/wellawake $@/Contents/Resources/wellawake
 	codesign --force --sign "$(SIGN_IDENTITY)" $(SIGN_FLAGS) $@
+
+# Resources/AppIcon.icns is a sun like the menu bar's, drawn by tools/icon.swift. Run this after changing
+# the drawing, and commit the result.
+icon:
+	rm -rf build/AppIcon.iconset
+	mkdir -p build/AppIcon.iconset
+	swiftc -O -o build/icon tools/icon.swift
+	build/icon build/icon-1024.png
+	for s in 16 32 128 256 512; do \
+		sips -z $$s $$s build/icon-1024.png --out build/AppIcon.iconset/icon_$${s}x$${s}.png >/dev/null; \
+		sips -z $$((s * 2)) $$((s * 2)) build/icon-1024.png --out build/AppIcon.iconset/icon_$${s}x$${s}@2x.png >/dev/null; \
+	done
+	iconutil -c icns build/AppIcon.iconset -o Resources/AppIcon.icns
 
 install: $(APP)
 	mkdir -p $(PREFIX)/bin
