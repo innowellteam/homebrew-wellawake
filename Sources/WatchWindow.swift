@@ -18,6 +18,7 @@ final class ScreenWatcher: NSObject, NSWindowDelegate, SCStreamOutput, SCStreamD
     private var captureTask: Task<Void, Never>?
     // The screen being shown, from the menu click until the window closes.
     private var watching: CGDirectDisplayID?
+    var isWatchingVirtualScreen: Bool { window?.isVisible == true }
     // Counts the clicks that started a stream, so a start still in flight from a window closed and
     // reopened meanwhile knows it's stale. Display ids alone can't tell: reopening reuses the id.
     private var starts = 0
