@@ -3,10 +3,17 @@ import Foundation
 @main
 struct AutomaticAwakeTests {
     static func main() {
-        precondition(shouldStayAwakeAutomatically(enabled: true, onACPower: true, hasExternalDisplay: true))
-        precondition(!shouldStayAwakeAutomatically(enabled: false, onACPower: true, hasExternalDisplay: true))
-        precondition(!shouldStayAwakeAutomatically(enabled: true, onACPower: false, hasExternalDisplay: true))
-        precondition(!shouldStayAwakeAutomatically(enabled: true, onACPower: true, hasExternalDisplay: false))
+        func eligible(ac: Bool, battery: Bool, onAC: Bool, onBattery: Bool, display: Bool = true) -> Bool {
+            shouldStayAwakeAutomatically(enabledOnAC: ac, enabledOnBattery: battery, onACPower: onAC,
+                                          onBatteryPower: onBattery, hasExternalDisplay: display)
+        }
+        precondition(eligible(ac: true, battery: false, onAC: true, onBattery: false))
+        precondition(!eligible(ac: false, battery: false, onAC: true, onBattery: false))
+        precondition(!eligible(ac: true, battery: false, onAC: false, onBattery: true))
+        precondition(!eligible(ac: false, battery: false, onAC: false, onBattery: true))
+        precondition(eligible(ac: false, battery: true, onAC: false, onBattery: true))
+        precondition(!eligible(ac: false, battery: true, onAC: false, onBattery: true, display: false))
+        precondition(!eligible(ac: true, battery: false, onAC: false, onBattery: false))
 
         var mode = AutomaticAwakeMode()
         precondition(mode.reconcile(eligible: true, sleepDisabled: false) == true)

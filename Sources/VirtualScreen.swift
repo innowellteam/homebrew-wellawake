@@ -82,14 +82,15 @@ final class VirtualScreens {
                 refused.builtInOff = true
             }
         }
-        let holdDisplayAwake = plan.holdDisplayAwake && hasScreen
+        let hasRealDisplay = displays.contains { !$0.builtIn && !$0.wellAwake }
+        let holdDisplayAwake = plan.holdDisplayAwake && (hasScreen || hasRealDisplay)
         if holdDisplayAwake, displaySleepAssertion == nil {
             var assertion: IOPMAssertionID = 0
             if IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn),
-                                           "WellAwake is keeping its virtual screen awake" as CFString, &assertion) == kIOReturnSuccess {
+                                           "WellAwake is keeping the display visible" as CFString, &assertion) == kIOReturnSuccess {
                 displaySleepAssertion = assertion
             } else {
-                NSLog("WellAwake: couldn't hold off display sleep for the virtual screen")
+                NSLog("WellAwake: couldn't keep the display visible")
             }
         } else if !holdDisplayAwake, let assertion = displaySleepAssertion {
             IOPMAssertionRelease(assertion)

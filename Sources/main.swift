@@ -11,6 +11,7 @@ let sudoersPath = "/etc/sudoers.d/wellawake"
 let ntfyURLKey = "NtfyURL"
 let sleepWhenCriticalKey = "SleepWhenCritical"
 let automaticAwakeKey = "AutomaticAwake"
+let automaticBatteryAwakeKey = "AutomaticBatteryAwake"
 
 // WellAwake keeps itself up to date through brew. Brew installs it at
 // <prefix>/Cellar/wellawake/<version>/WellAwake.app. A copy downloaded into Applications updates from
@@ -27,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let menu = NSMenu()
     let toggleItem = NSMenuItem(title: "Stay Awake With Lid Closed", action: #selector(toggle), keyEquivalent: "")
     let automaticAwakeItem = NSMenuItem(title: "Automatically Stay Awake on AC With External Display", action: #selector(toggleAutomaticAwake), keyEquivalent: "")
+    let automaticBatteryAwakeItem = NSMenuItem(title: "Automatically Stay Awake on Battery With External Display", action: #selector(toggleAutomaticBatteryAwake), keyEquivalent: "")
     let timedItem = NSMenuItem(title: "Stay Awake For", action: nil, keyEquivalent: "")
     let timeLeftItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     let lowPowerItem = NSMenuItem(title: "Low Power Mode When Lid Closes", action: #selector(toggleLowPower), keyEquivalent: "")
@@ -84,7 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         adoptLidAwakeSettings()
-        UserDefaults.standard.register(defaults: [automaticAwakeKey: true])
+        UserDefaults.standard.register(defaults: [automaticAwakeKey: true, automaticBatteryAwakeKey: false])
         // In case WellAwake stopped with the lid closed and the built-in screen switched off.
         switchBuiltInScreenBackOn()
         startRecovery()
@@ -96,6 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         toggleItem.target = self
         automaticAwakeItem.target = self
+        automaticBatteryAwakeItem.target = self
         lowPowerItem.target = self
         virtualScreenItem.target = self
         watchScreenItem.target = self
@@ -123,6 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(toggleItem)
         menu.addItem(automaticAwakeItem)
+        menu.addItem(automaticBatteryAwakeItem)
         menu.addItem(timedItem)
         menu.addItem(timeLeftItem)
         menu.addItem(lowPowerItem)
@@ -255,12 +259,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refresh()
     }
 
+    @objc func toggleAutomaticBatteryAwake() {
+        UserDefaults.standard.set(!UserDefaults.standard.bool(forKey: automaticBatteryAwakeKey), forKey: automaticBatteryAwakeKey)
+        checkAutomaticAwake()
+        refresh()
+    }
+
     func automaticAwakeIsEligible() -> Bool {
         let displays = onlineDisplayStates() ?? []
         let hasExternalDisplay = displays.contains { !$0.builtIn && !$0.wellAwake }
-        let enabled = UserDefaults.standard.bool(forKey: automaticAwakeKey)
-        return shouldStayAwakeAutomatically(enabled: enabled,
-                                            onACPower: enabled && batteryReadings().source == "AC Power",
+        let powerSource = batteryReadings().source
+        let onACPower = powerSource == "AC Power"
+        let onBatteryPower = powerSource == "Battery Power"
+        return shouldStayAwakeAutomatically(enabledOnAC: UserDefaults.standard.bool(forKey: automaticAwakeKey),
+                                            enabledOnBattery: UserDefaults.standard.bool(forKey: automaticBatteryAwakeKey),
+                                            onACPower: onACPower, onBatteryPower: onBatteryPower,
                                             hasExternalDisplay: hasExternalDisplay)
     }
 
@@ -343,6 +356,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         logSessionEvent("sample", awake: awake)
         toggleItem.state = awake ? .on : .off
         automaticAwakeItem.state = UserDefaults.standard.bool(forKey: automaticAwakeKey) ? .on : .off
+        automaticBatteryAwakeItem.state = UserDefaults.standard.bool(forKey: automaticBatteryAwakeKey) ? .on : .off
         lowPowerItem.state = UserDefaults.standard.bool(forKey: lowPowerWhenLidClosedKey) ? .on : .off
         virtualScreenItem.state = UserDefaults.standard.bool(forKey: virtualScreenKey) ? .on : .off
         heatItem.title = "Heat: \(ProcessInfo.processInfo.thermalState.label)"
