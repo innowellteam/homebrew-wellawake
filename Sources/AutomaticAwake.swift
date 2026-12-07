@@ -36,6 +36,7 @@ struct AutomaticAwakeMode {
     }
 }
 
-func shouldStayAwakeAutomatically(enabled: Bool, onACPower: Bool, hasExternalDisplay: Bool) -> Bool {
-    enabled && onACPower && hasExternalDisplay
+func shouldStayAwakeAutomatically(enabledOnAC: Bool, enabledOnBattery: Bool, onACPower: Bool,
+                                  onBatteryPower: Bool, hasExternalDisplay: Bool) -> Bool {
+    hasExternalDisplay && ((enabledOnAC && onACPower) || (enabledOnBattery && onBatteryPower))
 }

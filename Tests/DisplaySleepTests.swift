@@ -36,11 +36,15 @@ struct DisplaySleepTests {
         // so closing the lid leaves the menu's screen alone.
         precondition(plan(true, true, false) == expect(lid: true, mirror: true, off: false, hold: true, virtual: true))
         precondition(plan(true, true, true) == expect(lid: true, off: true, hold: true, virtual: true))
-        // A real monitor on: macOS moves the windows there itself, so no stand-in.
-        precondition(plan(false, true, true, other: true) == expect(lid: false, off: false, hold: false, virtual: false))
-        precondition(plan(true, true, true, other: true) == expect(lid: false, off: true, hold: false, virtual: true))
-        // A real external display always follows macOS's own display sleep timer, even with the virtual screen enabled.
+        // A real monitor on: macOS moves the windows there itself, so no stand-in. Keep it visible
+        // while the closed Mac is kept awake, so a portable display retains the lock screen signal.
+        precondition(plan(false, true, true, other: true) == expect(lid: false, off: false, hold: true, virtual: false))
+        precondition(plan(true, true, true, other: true) == expect(lid: false, off: true, hold: true, virtual: true))
+        // With the lid open, a real display follows macOS's display sleep timer, even with the virtual screen enabled.
         precondition(plan(true, true, false, other: true) == expect(lid: false, off: false, hold: false, virtual: true))
+        precondition(plan(false, true, false, other: true) == expect(lid: false, off: false, hold: false, virtual: false))
+        // If WellAwake stops keeping the Mac awake, the external display sleeps normally too.
+        precondition(plan(false, false, true, other: true) == expect(lid: false, off: false, hold: false, virtual: false))
         // Not kept awake: no stand-in, nothing switched off, and display sleep as normal, lid open or closed.
         precondition(plan(false, false, true) == expect(lid: false, off: false, hold: false, virtual: false))
         precondition(plan(true, false, true) == expect(lid: false, off: false, hold: false, virtual: true))
