@@ -50,6 +50,7 @@ extension AppDelegate {
         let refused = virtualScreens.apply(plan, displays: displays, lidScreenSize: builtInScreenSize)
         cursorGuard?.check()
         if lidClosed { fixLidClosedLayout() } else { fixedLidLayout = false }
+        keepVirtualScreenOffDockEdge()
         if refused.virtualScreen {
             // Untick it rather than ask again on every check. `toggleVirtualScreen` says why.
             NSLog("WellAwake: macOS refused the virtual screen")
@@ -85,12 +86,31 @@ extension AppDelegate {
         return refused.virtualScreen
     }
 
+    // Check on every display update: macOS can restore an old position or rearrange displays later.
+    func keepVirtualScreenOffDockEdge() {
+        CFPreferencesAppSynchronize("com.apple.dock" as CFString)
+        guard let value = CFPreferencesCopyAppValue("orientation" as CFString, "com.apple.dock" as CFString) as? String,
+              let dock = DockSide(rawValue: value), let screen = virtualScreenDisplay(),
+              CGDisplayIsActive(screen) != 0 else { return }
+        let physical = (onlineDisplayStates() ?? []).filter { !$0.wellAwake && CGDisplayIsActive($0.id) != 0 }
+            .map { CGDisplayBounds($0.id) }
+        guard let origin = virtualScreenOrigin(virtual: CGDisplayBounds(screen), physical: physical, dock: dock) else { return }
+        var config: CGDisplayConfigRef?
+        guard CGBeginDisplayConfiguration(&config) == .success else { return }
+        guard CGConfigureDisplayOrigin(config, screen, Int32(origin.x), Int32(origin.y)) == .success else {
+            CGCancelDisplayConfiguration(config)
+            return
+        }
+        if CGCompleteDisplayConfiguration(config, .forSession) != .success {
+            NSLog("WellAwake: couldn't move the Virtual Screen away from the Dock")
+        }
+    }
+
     // The first time the lid closes with a set of screens, macOS can make the menu's Virtual Screen the
     // main screen and move every window and the menu bar onto it, into whatever runs or is recorded there.
     // It does this with the lid screen standing in, and with a monitor plugged in. Putting the monitor, or
-    // else the lid screen, at the top left makes it the main screen again, and macOS remembers that for
-    // these screens, so it happens once. Then the windows go back: the Virtual Screen's own to it, and the
-    // rest off it onto the new main screen.
+    // else the lid screen, at the top left makes it the main screen again for this session. Then the
+    // windows go back: the Virtual Screen's own to it, and the rest off it onto the new main screen.
     func fixLidClosedLayout() {
         guard !fixedLidLayout, let screen = virtualScreenDisplay(), CGDisplayIsMain(screen) != 0 else { return }
         let monitor = onlineDisplayStates()?.first { !$0.builtIn && !$0.wellAwake && CGDisplayIsActive($0.id) != 0 }?.id
