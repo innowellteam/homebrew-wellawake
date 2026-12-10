@@ -3,7 +3,7 @@ class Wellawake < Formula
   homepage "https://github.com/innowellteam/homebrew-wellawake"
   # This repo is also the tap, so brew already has a clone of it: build from that. It's found from
   # this file's folder rather than by name, so it still works if the repo (and with it the tap) is renamed.
-  url "file://#{File.expand_path("..", __dir__)}", using: :git, tag: "v2.4.1", revision: "c12ccad253a344da80260842704e50a2fbf41db3"
+  url "file://#{File.expand_path("..", __dir__)}", using: :git, tag: "v2.4.2", revision: "e2427570cf2e13ff92fb5bb91420ae7828fb0554"
   license "MIT"
   head "file://#{File.expand_path("..", __dir__)}", using: :git, branch: "main"
 
@@ -11,7 +11,7 @@ class Wellawake < Formula
   # Xcode Command Line Tools. The app is universal and needs macOS 13, so one bottle fits all.
   bottle do
     root_url "file://#{File.expand_path("../bottles", __dir__)}"
-    sha256 cellar: :any_skip_relocation, all: "c66403771b25f3536827be00d5d52c645c1876d10683167a9d6af7e531aa18ba"
+    sha256 cellar: :any_skip_relocation, all: "dbaa919e9f428305231302b5123d520f6fc69c0f418e731f354e3d2a830a0b45"
   end
 
   depends_on :macos
