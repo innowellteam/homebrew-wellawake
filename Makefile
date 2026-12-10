@@ -162,3 +162,11 @@ test-low-power:
 	mkdir -p build
 	swiftc -o build/low-power-test Sources/LowPower.swift Tests/LowPowerTests.swift
 	build/low-power-test
+
+test: test-virtual-screen-placement
+
+.PHONY: test-virtual-screen-placement
+test-virtual-screen-placement:
+	mkdir -p build
+	swiftc -o build/virtual-screen-placement-test Sources/VirtualScreenPlacement.swift Tests/VirtualScreenPlacementTests.swift
+	build/virtual-screen-placement-test

@@ -124,8 +124,7 @@ func mirror(_ display: CGDirectDisplayID, of master: CGDirectDisplayID, movingMa
     return CGCompleteDisplayConfiguration(config, .forSession) == .success
 }
 
-// Makes `display` the main screen, the one at the top left, with `other` on its right. macOS remembers
-// the layout for this set of screens.
+// Makes `display` the main screen, the one at the top left, with `other` on its right for this session.
 func makeMainScreen(_ display: CGDirectDisplayID, withOnTheRight other: CGDirectDisplayID) -> Bool {
     var config: CGDisplayConfigRef?
     guard CGBeginDisplayConfiguration(&config) == .success else { return false }
@@ -134,7 +133,7 @@ func makeMainScreen(_ display: CGDirectDisplayID, withOnTheRight other: CGDirect
         CGCancelDisplayConfiguration(config)
         return false
     }
-    return CGCompleteDisplayConfiguration(config, .permanently) == .success
+    return CGCompleteDisplayConfiguration(config, .forSession) == .success
 }
 
 // Until switched back on or logging out. Quitting doesn't switch it back on by itself, hence
